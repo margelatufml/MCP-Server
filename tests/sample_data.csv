@@ -1,0 +1,21 @@
+id,name,email,age,department,salary,hire_date,city,performance_score
+1,John Smith,john.smith@example.com,35,Engineering,85000,2020-03-15,New York,4.2
+2,Sarah Johnson,sarah.j@example.com,28,Marketing,62000,2021-06-01,San Francisco,3.8
+3,Michael Brown,m.brown@example.com,42,Engineering,95000,2018-01-10,Seattle,4.5
+4,Emily Davis,emily.d@example.com,31,Sales,72000,2019-09-20,Chicago,4.0
+5,David Wilson,d.wilson@example.com,38,Engineering,88000,2019-05-15,New York,4.3
+6,Jennifer Taylor,j.taylor@example.com,26,Marketing,58000,2022-02-28,Boston,3.5
+7,Robert Martinez,r.martinez@example.com,45,Sales,82000,2017-11-05,Los Angeles,4.1
+8,Lisa Anderson,l.anderson@example.com,33,Engineering,91000,2020-07-22,Seattle,4.6
+9,James Thomas,j.thomas@example.com,29,Marketing,65000,2021-04-12,San Francisco,3.9
+10,Amanda Jackson,a.jackson@example.com,36,Sales,78000,2019-12-01,Chicago,4.2
+11,Christopher White,c.white@example.com,41,Engineering,93000,2018-06-30,New York,4.4
+12,Michelle Harris,m.harris@example.com,27,Marketing,60000,2022-01-15,Boston,3.7
+13,Daniel Clark,d.clark@example.com,39,Sales,85000,2018-09-10,Los Angeles,4.0
+14,Elizabeth Lewis,e.lewis@example.com,32,Engineering,87000,2020-02-20,Seattle,4.3
+15,Matthew Robinson,m.robinson@example.com,44,Sales,90000,2017-05-25,Chicago,4.5
+16,Jessica Walker,j.walker@example.com,30,Marketing,67000,2021-08-08,San Francisco,3.8
+17,Andrew Hall,a.hall@example.com,37,Engineering,89000,2019-03-18,New York,4.2
+18,Nicole Allen,n.allen@example.com,25,Marketing,55000,2022-04-01,Boston,3.4
+19,Kevin Young,k.young@example.com,43,Sales,88000,2018-02-14,Los Angeles,4.1
+20,Stephanie King,s.king@example.com,34,Engineering,92000,2019-10-30,Seattle,4.7
