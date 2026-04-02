@@ -212,6 +212,35 @@ def visualize_data(
         return {"success": False, "error": str(e)}
 
 
+def _pre_aggregate(
+    data: list[dict[str, Any]],
+    group_fields: list[str],
+    value_field: str,
+) -> list[dict[str, Any]]:
+    """Pre-aggregate data by group fields, summing the value field.
+
+    This keeps chart specs small (e.g. 5 rows instead of 200) so the LLM can
+    output them correctly and the frontend can parse and render them.
+    """
+    from collections import defaultdict
+
+    groups: dict[tuple, float] = defaultdict(float)
+    counts: dict[tuple, int] = defaultdict(int)
+    for row in data:
+        key = tuple(str(row.get(f, "")) for f in group_fields)
+        val = row.get(value_field, 0)
+        if isinstance(val, (int, float)):
+            groups[key] += val
+            counts[key] += 1
+
+    result = []
+    for key, total in groups.items():
+        row = {f: k for f, k in zip(group_fields, key)}
+        row[value_field] = round(total, 2)
+        result.append(row)
+    return result
+
+
 @mcp.tool
 def create_chart(
     data_name: str,
@@ -261,12 +290,13 @@ def create_chart(
         return {"success": False, "error": f"Dataset '{data_name}' not found"}
 
     try:
+        raw_data = _datasets[data_name]
+
         # Build Vega-Lite spec based on chart type
         spec = {
             "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
             "width": width,
             "height": height,
-            "data": {"values": _datasets[data_name]}
         }
 
         if title:
@@ -329,6 +359,22 @@ def create_chart(
 
         spec["encoding"] = encoding
 
+        # Pre-aggregate data for chart types that group by category
+        # This keeps specs small (5-10 rows instead of 200) so the LLM
+        # can output them correctly and the frontend can parse them
+        if chart_type in ("bar", "pie", "area"):
+            group_fields = [x_field]
+            if color_field:
+                group_fields.append(color_field)
+            agg_field = y_field or x_field
+            chart_data = _pre_aggregate(raw_data, group_fields, agg_field)
+        else:
+            # For scatter, line, histogram, boxplot, heatmap - use raw data
+            # Cap at 500 rows to keep spec manageable
+            chart_data = raw_data[:500] if len(raw_data) > 500 else raw_data
+
+        spec["data"] = {"values": chart_data}
+
         # Return just the spec - frontend will render it using vega-embed
         # This is faster and more reliable than server-side PNG rendering
         return {
@@ -336,7 +382,9 @@ def create_chart(
             "chart_type": chart_type,
             "output_type": "spec",
             "spec": spec,
-            "message": "Chart spec created successfully. The frontend will render this chart."
+            "rows_in_spec": len(chart_data),
+            "total_rows": len(raw_data),
+            "message": f"Chart spec created with {len(chart_data)} data points (from {len(raw_data)} raw rows). Include the COMPLETE spec JSON in a ```vega-lite``` code block."
         }
 
     except Exception as e:

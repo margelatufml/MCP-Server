@@ -7,17 +7,31 @@ class ApiService {
     endpoint: string,
     options?: RequestInit
   ): Promise<T> {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...options?.headers,
-      },
-      ...options,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${endpoint}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...options?.headers,
+        },
+        ...options,
+      });
+    } catch (err) {
+      // Network error, DNS failure, CORS, etc.
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Network error on ${endpoint}: ${msg}`);
+    }
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
+      let detail: string;
+      try {
+        const body = await response.json();
+        detail = body.detail || JSON.stringify(body);
+      } catch {
+        const text = await response.text().catch(() => '');
+        detail = text.slice(0, 200) || response.statusText || 'No response body';
+      }
+      throw new Error(`HTTP ${response.status} on ${endpoint}: ${detail}`);
     }
 
     return response.json();
@@ -50,14 +64,27 @@ class ApiService {
       formData.append('session_id', sessionId);
     }
 
-    const response = await fetch(`${API_BASE}/analyze`, {
-      method: 'POST',
-      body: formData,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/analyze`, {
+        method: 'POST',
+        body: formData,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Network error uploading file: ${msg}`);
+    }
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
+      let detail: string;
+      try {
+        const body = await response.json();
+        detail = body.detail || JSON.stringify(body);
+      } catch {
+        const text = await response.text().catch(() => '');
+        detail = text.slice(0, 200) || response.statusText || 'No response body';
+      }
+      throw new Error(`HTTP ${response.status} on /analyze: ${detail}`);
     }
 
     return response.json();

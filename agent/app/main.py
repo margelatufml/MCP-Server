@@ -124,18 +124,43 @@ def get_or_create_session(session_id: str | None, user_id: str | None = None) ->
 
 
 async def save_uploaded_file(file: UploadFile) -> str:
-    """Save uploaded file and return the path."""
-    # Generate unique filename
-    file_ext = os.path.splitext(file.filename)[1] if file.filename else ""
-    unique_filename = f"{uuid.uuid4()}{file_ext}"
-    file_path = os.path.join(DATA_DIR, unique_filename)
+    """Save uploaded file and return the path. Converts xlsx/xls to csv automatically."""
+    file_ext = os.path.splitext(file.filename)[1].lower() if file.filename else ""
+    unique_id = str(uuid.uuid4())
 
-    # Save file
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    if file_ext in (".xlsx", ".xls"):
+        # Save the Excel file temporarily, then convert to CSV using openpyxl
+        import csv as csv_mod
+        from openpyxl import load_workbook
 
-    logger.info(f"Saved uploaded file: {file_path}")
-    return file_path
+        tmp_path = os.path.join(DATA_DIR, f"{unique_id}{file_ext}")
+        with open(tmp_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        csv_path = os.path.join(DATA_DIR, f"{unique_id}.csv")
+        try:
+            wb = load_workbook(tmp_path, read_only=True, data_only=True)
+            ws = wb.active
+            row_count = 0
+            with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                writer = csv_mod.writer(f)
+                for row in ws.iter_rows(values_only=True):
+                    writer.writerow(row)
+                    row_count += 1
+            wb.close()
+            logger.info(f"Converted {file.filename} ({file_ext}) to CSV: {csv_path} ({row_count} rows)")
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+        return csv_path
+    else:
+        # Save as-is for csv, json, parquet
+        file_path = os.path.join(DATA_DIR, f"{unique_id}{file_ext}")
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        logger.info(f"Saved uploaded file: {file_path}")
+        return file_path
 
 
 # API Endpoints

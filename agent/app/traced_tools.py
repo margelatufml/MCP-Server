@@ -142,32 +142,49 @@ class TracedToolWrapper:
             logger.info(f"[{trace_id}] MCP Tool Call: {server_name}/{tool_name}")
 
             try:
-                # Start Langfuse span
+                # Create Langfuse trace + span (v2 API)
                 if langfuse:
-                    span = langfuse.start_span(
-                        name=f"MCP: {server_name}/{tool_name}",
+                    trace = langfuse.trace(
+                        name=f"MCP Tool: {tool_name}",
+                        session_id=session_id,
                         input=input_data,
+                        tags=[server_name, "mcp-tool", tool_name],
                         metadata={
                             "mcp_server": server_name,
                             "tool_name": tool_name,
-                            "session_id": session_id,
                         }
+                    )
+                    span = trace.span(
+                        name=f"{server_name}/{tool_name}",
+                        input=input_data,
                     )
 
                 # Execute the original function
                 result = original_func(*args, **kwargs)
 
                 duration = time.time() - start_time
-                logger.info(f"[{trace_id}] MCP Tool Success: {tool_name} ({duration*1000:.2f}ms)")
 
-                # End span with success
-                if span:
-                    span.update(
-                        output=str(result)[:2000] if result else None,
-                        level="DEFAULT",
-                        status_message="success"
+                # Check if the tool result itself indicates failure
+                tool_failed = (
+                    isinstance(result, dict)
+                    and result.get("success") is False
+                )
+                if tool_failed:
+                    err_msg = result.get("error", "unknown tool-level error")
+                    logger.warning(
+                        f"[{trace_id}] MCP Tool Returned Error: {tool_name} "
+                        f"({duration*1000:.2f}ms) - {err_msg[:200]}"
                     )
-                    span.end()
+                else:
+                    logger.info(f"[{trace_id}] MCP Tool Success: {tool_name} ({duration*1000:.2f}ms)")
+
+                # End span reflecting actual tool outcome
+                if span:
+                    span.end(
+                        output=str(result)[:2000] if result else None,
+                        level="ERROR" if tool_failed else "DEFAULT",
+                        status_message=result.get("error", "")[:500] if tool_failed else "success"
+                    )
 
                 return result
 
@@ -177,11 +194,10 @@ class TracedToolWrapper:
 
                 # End span with error
                 if span:
-                    span.update(
+                    span.end(
                         level="ERROR",
                         status_message=str(e)
                     )
-                    span.end()
                 raise
 
             finally:
@@ -204,16 +220,21 @@ class TracedToolWrapper:
             logger.info(f"[{trace_id}] MCP Tool Call: {server_name}/{tool_name}")
 
             try:
-                # Start Langfuse span
+                # Create Langfuse trace + span (v2 API)
                 if langfuse:
-                    span = langfuse.start_span(
-                        name=f"MCP: {server_name}/{tool_name}",
+                    trace = langfuse.trace(
+                        name=f"MCP Tool: {tool_name}",
+                        session_id=session_id,
                         input=input_data,
+                        tags=[server_name, "mcp-tool", tool_name],
                         metadata={
                             "mcp_server": server_name,
                             "tool_name": tool_name,
-                            "session_id": session_id,
                         }
+                    )
+                    span = trace.span(
+                        name=f"{server_name}/{tool_name}",
+                        input=input_data,
                     )
 
                 # Execute the original async function
@@ -223,16 +244,28 @@ class TracedToolWrapper:
                     result = original_func(*args, **kwargs)
 
                 duration = time.time() - start_time
-                logger.info(f"[{trace_id}] MCP Tool Success: {tool_name} ({duration*1000:.2f}ms)")
 
-                # End span with success
-                if span:
-                    span.update(
-                        output=str(result)[:2000] if result else None,
-                        level="DEFAULT",
-                        status_message="success"
+                # Check if the tool result itself indicates failure
+                tool_failed = (
+                    isinstance(result, dict)
+                    and result.get("success") is False
+                )
+                if tool_failed:
+                    err_msg = result.get("error", "unknown tool-level error")
+                    logger.warning(
+                        f"[{trace_id}] MCP Tool Returned Error: {tool_name} "
+                        f"({duration*1000:.2f}ms) - {err_msg[:200]}"
                     )
-                    span.end()
+                else:
+                    logger.info(f"[{trace_id}] MCP Tool Success: {tool_name} ({duration*1000:.2f}ms)")
+
+                # End span reflecting actual tool outcome
+                if span:
+                    span.end(
+                        output=str(result)[:2000] if result else None,
+                        level="ERROR" if tool_failed else "DEFAULT",
+                        status_message=result.get("error", "")[:500] if tool_failed else "success"
+                    )
 
                 return result
 
@@ -242,11 +275,10 @@ class TracedToolWrapper:
 
                 # End span with error
                 if span:
-                    span.update(
+                    span.end(
                         level="ERROR",
                         status_message=str(e)
                     )
-                    span.end()
                 raise
 
             finally:

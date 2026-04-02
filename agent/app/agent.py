@@ -8,11 +8,12 @@ import logging
 from typing import Annotated, Any, TypedDict
 from datetime import datetime
 
-from langchain_openai import ChatOpenAI
+from langchain_openai import ChatOpenAI, AzureChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.errors import GraphRecursionError
 
 from app.pii_handler import PIIHandler, get_pii_handler
 from app.langfuse_setup import get_langfuse_handler, create_trace_config
@@ -54,21 +55,36 @@ Your capabilities include:
    - ML: `train_model`, `predict`, `evaluate_model`
    - Always use `describe_data` first to understand the dataset
 
-CRITICAL - CHART OUTPUT FORMAT:
-When a visualization tool returns a chart specification (with "success": true and "spec" in the result),
-you MUST include the ENTIRE spec JSON in a vega-lite code block in your response like this:
+CRITICAL RULES FOR CHARTS AND VISUALIZATIONS:
+
+1. ALWAYS use the MCP tools to create charts. NEVER write Vega-Lite JSON specs manually.
+   - First call `load_csv_for_chart` to load the data into the visualization server
+   - Then call `create_chart` with the appropriate chart_type, x_field, y_field, etc.
+
+2. When a tool returns a chart specification (with "success": true and "spec" in the result),
+   you MUST copy the COMPLETE spec JSON into a vega-lite code block EXACTLY as returned:
 
 ```vega-lite
-{the complete spec JSON object from the tool result}
+{paste the complete spec JSON from the tool result here}
 ```
 
-This is essential for the frontend to render the chart. Do NOT use markdown image links or URLs.
-Do NOT summarize or truncate the spec - include the COMPLETE JSON including all data values.
+3. Do NOT modify, truncate, or add data to the spec returned by the tool.
+4. Do NOT manually construct Vega-Lite specs with inline data - always use the tools.
+5. Do NOT use markdown image links or URLs for charts.
+
+CRITICAL RULES FOR EFFICIENCY:
+
+1. MINIMIZE the number of tool calls. You have a STRICT LIMIT of 6 tool rounds.
+2. When using `execute_python`, write ONE comprehensive script that does ALL calculations
+   in a single call, instead of making many small calls.
+3. Prefer `execute_python` for complex analysis over multiple pipeline tool calls.
+4. Load data ONCE, then do all analysis in the same tool call.
+5. Do NOT call the same tool repeatedly with minor variations.
 
 WORKFLOW for data analysis:
 1. For visualizations: Use `load_csv_for_chart` to load data, then `create_chart` to create the chart
-2. For data analysis: Use `load_csv` (pipeline) to load data, then analysis tools
-3. Use `describe_data` or `list_datasets` to understand the data structure
+2. For Python analysis: Use `load_csv_to_namespace` once, then ONE `execute_python` call with all calculations
+3. For pipeline operations: Use `load_csv` once, then minimal tool calls
 4. Explain your findings clearly
 
 MEMORY: You have conversation memory - you can reference previous analyses and data.
@@ -118,12 +134,26 @@ async def create_agent(
         tools = wrap_tools_with_tracing(tools, session_id=session_id)
         logger.info(f"Wrapped {len(tools)} tools with Langfuse tracing")
 
-    # Initialize the LLM
-    llm = ChatOpenAI(
-        model=os.getenv("OPENAI_MODEL", "gpt-4"),
-        temperature=0.1,
-        api_key=os.getenv("OPENAI_API_KEY")
-    )
+    # Initialize the LLM - detect Azure OpenAI vs standard OpenAI
+    azure_endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+    azure_api_key = os.getenv("AZURE_OPENAI_API_KEY")
+    if azure_endpoint and azure_api_key:
+        deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o")
+        logger.info(f"Using Azure OpenAI with deployment: {deployment}")
+        llm = AzureChatOpenAI(
+            azure_deployment=deployment,
+            azure_endpoint=azure_endpoint,
+            api_key=azure_api_key,
+            api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-08-01-preview"),
+            temperature=0.1,
+        )
+    else:
+        logger.info("Using standard OpenAI")
+        llm = ChatOpenAI(
+            model=os.getenv("OPENAI_MODEL", "gpt-4"),
+            temperature=0.1,
+            api_key=os.getenv("OPENAI_API_KEY")
+        )
 
     # Bind tools to the LLM
     if tools:
@@ -305,8 +335,22 @@ class DataScientistAgent:
         # Add user message
         self.state["messages"].append(HumanMessage(content=message))
 
-        # Invoke the agent
-        result = await self.agent.ainvoke(self.state)
+        # Invoke the agent with a recursion limit to prevent infinite tool loops.
+        # 15 steps ≈ 6 tool rounds. At ~55s per LLM call, that's ~330s total.
+        try:
+            result = await self.agent.ainvoke(
+                self.state,
+                config={"recursion_limit": 15}
+            )
+        except GraphRecursionError:
+            logger.warning(f"Agent hit recursion limit for session {self.session_id}")
+            # Return whatever partial results we have
+            result = self.state
+            result["messages"].append(AIMessage(
+                content="I've completed several analysis steps but reached the processing limit. "
+                "Here's what I found so far based on the tools I used. "
+                "You can ask a follow-up question to continue the analysis."
+            ))
 
         # Update state
         self.state = result

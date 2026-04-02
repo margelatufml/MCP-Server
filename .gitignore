@@ -73,3 +73,7 @@ build/
 *.temp
 tmp/
 temp/
+
+# Security testing artifacts
+Attack_Playbook/
+generate_attack_guide.py

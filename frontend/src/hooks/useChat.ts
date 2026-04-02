@@ -78,33 +78,77 @@ export function useChat() {
     const charts: ChartData[] = [];
     let cleanContent = content;
 
-    // Look for Vega-Lite specs in various formats
-    const patterns = [
-      // JSON code blocks with vega-lite or vegalite
-      /```(?:vega-lite|vegalite|json)\s*\n([\s\S]*?)\n```/gi,
-      // Spec objects in the response
-      /\{[^{}]*"(?:\$schema|mark|encoding)"[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g,
-    ];
+    // Pattern 1: Code-fenced Vega-Lite specs (most reliable)
+    const codeBlockPattern = /```(?:vega-lite|vegalite|json)\s*\n([\s\S]*?)\n\s*```/gi;
+    const codeBlockMatches = [...content.matchAll(codeBlockPattern)];
+    for (const match of codeBlockMatches) {
+      try {
+        const spec = JSON.parse(match[1]) as VegaLiteSpec;
+        if (spec.mark || spec.layer || spec.encoding || spec.$schema?.includes('vega-lite')) {
+          charts.push({
+            id: uuidv4(),
+            spec,
+            title: spec.title as string | undefined,
+          });
+          cleanContent = cleanContent.replace(match[0], '[Chart rendered below]');
+        }
+      } catch {
+        // Not valid JSON, skip
+      }
+    }
 
-    for (const pattern of patterns) {
-      const matches = content.matchAll(pattern);
-      for (const match of matches) {
+    // Pattern 2: Fallback - find Vega-Lite JSON objects using bracket matching
+    // Only run if no code-block specs were found
+    if (charts.length === 0) {
+      const markers = ['"$schema"', '"mark"', '"encoding"'];
+      let searchFrom = 0;
+      while (searchFrom < cleanContent.length) {
+        // Find the earliest Vega-Lite marker
+        let markerIdx = -1;
+        for (const marker of markers) {
+          const idx = cleanContent.indexOf(marker, searchFrom);
+          if (idx !== -1 && (markerIdx === -1 || idx < markerIdx)) {
+            markerIdx = idx;
+          }
+        }
+        if (markerIdx === -1) break;
+
+        // Walk backwards to find the opening brace
+        let braceIdx = -1;
+        for (let i = markerIdx; i >= searchFrom; i--) {
+          if (cleanContent[i] === '{') { braceIdx = i; break; }
+        }
+        if (braceIdx === -1) { searchFrom = markerIdx + 1; continue; }
+
+        // Match braces to find the complete JSON object
+        let depth = 0;
+        let endIdx = -1;
+        for (let i = braceIdx; i < cleanContent.length; i++) {
+          if (cleanContent[i] === '{') depth++;
+          else if (cleanContent[i] === '}') {
+            depth--;
+            if (depth === 0) { endIdx = i + 1; break; }
+          }
+        }
+        if (endIdx === -1) { searchFrom = markerIdx + 1; continue; }
+
+        const candidate = cleanContent.slice(braceIdx, endIdx);
         try {
-          const specStr = match[1] || match[0];
-          const spec = JSON.parse(specStr) as VegaLiteSpec;
-
-          // Validate it looks like a Vega-Lite spec
+          const spec = JSON.parse(candidate) as VegaLiteSpec;
           if (spec.mark || spec.layer || spec.encoding || spec.$schema?.includes('vega-lite')) {
             charts.push({
               id: uuidv4(),
               spec,
               title: spec.title as string | undefined,
             });
-            cleanContent = cleanContent.replace(match[0], '[Chart rendered below]');
+            cleanContent = cleanContent.replace(candidate, '[Chart rendered below]');
+            searchFrom = braceIdx + '[Chart rendered below]'.length;
+            continue;
           }
         } catch {
-          // Not valid JSON, skip
+          // Not valid JSON
         }
+        searchFrom = endIdx;
       }
     }
 

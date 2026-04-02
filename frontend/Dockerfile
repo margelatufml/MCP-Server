@@ -24,6 +24,9 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copy built assets from builder
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# Ensure all static files are readable by nginx
+RUN chmod -R 755 /usr/share/nginx/html
+
 # Expose port
 EXPOSE 80
 

@@ -1,10 +1,34 @@
 # Data Scientist Helper Agent
 
-A multi-purpose AI agent for data analysis with a modern React frontend, featuring MCP servers for data visualization, Python code execution, ETL/ML pipelines, and full Langfuse observability.
+> **Production-grade multi-agent AI system** for conversational data analysis — 3 specialized MCP servers, 29 tools, LangGraph orchestration, and full LLM observability.
 
 ![Architecture](https://img.shields.io/badge/Architecture-Microservices-blue)
 ![LLM](https://img.shields.io/badge/LLM-OpenAI%20GPT--4-green)
 ![Framework](https://img.shields.io/badge/Framework-LangGraph-purple)
+![MCP](https://img.shields.io/badge/Protocol-MCP-orange)
+![Docker](https://img.shields.io/badge/Deploy-Docker%20Compose-2496ED)
+![Observability](https://img.shields.io/badge/Observability-Langfuse-yellow)
+
+## Overview
+
+An AI-powered data science assistant that lets users upload CSV files, ask questions in natural language, and receive analysis, visualizations, and trained ML models — all through a chat interface. Built with a **microservices architecture** using the **Model Context Protocol (MCP)** for tool orchestration and **LangGraph** for agentic reasoning.
+
+**Key metrics:**
+- **10 containerized services** orchestrated via Docker Compose
+- **3 MCP servers** with **29 tools** for visualization, code execution, and ML pipelines
+- **End-to-end LLM observability** via Langfuse (traces, costs, latencies)
+- **PII compliance** via Microsoft Presidio + spaCy NER
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Vega-Embed |
+| **Agent** | Python, FastAPI, LangGraph, OpenAI GPT-4 |
+| **MCP Servers** | Python, FastMCP, Vega-Lite, Pandas, Scikit-learn |
+| **Observability** | Langfuse, PostgreSQL |
+| **Security** | Microsoft Presidio, spaCy NER |
+| **Infrastructure** | Docker Compose, Nginx, WebSocket |
 
 ## Features
 

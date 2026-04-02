@@ -51,12 +51,36 @@ ALLOWED_MODULES = {
 
 # Blocked functions for security
 BLOCKED_BUILTINS = {
-    'exec', 'eval', 'compile', '__import__',
-    'open', 'input', 'breakpoint',
+    'exec', 'eval', 'compile',
+    'input', 'breakpoint',
 }
 
 # Global namespace for persistent state across executions
 _execution_namespace: dict[str, Any] = {}
+
+
+def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    """Safe import that only allows whitelisted modules."""
+    top_module = name.split('.')[0]
+    if top_module not in ALLOWED_MODULES:
+        raise ImportError(
+            f"Module '{name}' is not allowed. "
+            f"Allowed: {', '.join(sorted(ALLOWED_MODULES))}"
+        )
+    import builtins
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+def _safe_open(path, mode='r', *args, **kwargs):
+    """Safe open that only allows reading files under /data."""
+    import builtins
+    import os
+    path_str = os.path.realpath(str(path))
+    if any(c in mode for c in 'wxa+'):
+        raise PermissionError("Writing files is not allowed in the sandbox")
+    if not path_str.startswith('/data'):
+        raise PermissionError(f"Reading files outside /data is not allowed")
+    return builtins.open(path, mode, *args, **kwargs)
 
 
 def _create_safe_globals() -> dict[str, Any]:
@@ -76,6 +100,10 @@ def _create_safe_globals() -> dict[str, Any]:
         k: getattr(__builtins__, k) for k in dir(__builtins__)
         if k not in BLOCKED_BUILTINS and not k.startswith('_')
     }
+
+    # Add safe versions of blocked-but-needed builtins
+    safe_builtins['__import__'] = _safe_import
+    safe_builtins['open'] = _safe_open
 
     # Build the safe namespace
     safe_globals = {
